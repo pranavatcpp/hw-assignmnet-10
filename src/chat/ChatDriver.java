@@ -2,7 +2,7 @@ package chat;
 
 import java.util.Arrays;
 
-/** Demonstrates single-recipient and group messages through the mediator. */
+/** Demonstrates message delivery and recipient-specific blocking through the mediator. */
 public final class ChatDriver {
     private ChatDriver() {
     }
@@ -19,6 +19,10 @@ public final class ChatDriver {
         alice.sendMessage("Bob", "Hi Bob!");
         bob.sendMessage("Alice", "Hi Alice!");
         alice.sendMessage(Arrays.asList("Bob", "Charlie"), "Hello, everyone!");
+
+        bob.blockUser("Alice");
+        System.out.println("Bob blocked Alice. Her next group message reaches only Charlie.");
+        alice.sendMessage(Arrays.asList("Bob", "Charlie"), "Are you available to study?");
 
         printHistory(alice);
         printHistory(bob);

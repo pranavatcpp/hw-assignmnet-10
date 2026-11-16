@@ -2,15 +2,19 @@ package chat;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** Mediates registration and message delivery for a single-threaded chat. */
 public final class ChatServer {
     private final Map<String, User> users = new LinkedHashMap<>();
+    // Blocking is directional and remains in place when a user leaves and rejoins.
+    private final Map<String, Set<String>> blockedSenders = new LinkedHashMap<>();
 
     public void registerUser(User user) {
         Objects.requireNonNull(user, "User must not be null.");
@@ -28,6 +32,20 @@ public final class ChatServer {
         users.remove(user.getName());
     }
 
+    /** Stops future messages from senderName from reaching this recipient. */
+    public void blockUser(User recipient, String senderName) {
+        requireRegistered(recipient);
+        Objects.requireNonNull(senderName, "Sender name must not be null.");
+        if (!users.containsKey(senderName)) {
+            throw new IllegalArgumentException("Sender is not registered: " + senderName);
+        }
+        if (recipient.getName().equals(senderName)) {
+            throw new IllegalArgumentException("A user cannot block themselves.");
+        }
+        blockedSenders.computeIfAbsent(recipient.getName(), name -> new LinkedHashSet<>())
+                .add(senderName);
+    }
+
     /** Validates every recipient before changing any history. */
     public void sendMessage(User sender, List<String> recipients, String content) {
         requireRegistered(sender);
@@ -41,11 +59,13 @@ public final class ChatServer {
             }
         }
 
+        // Keep the outgoing message even if every recipient has blocked its sender.
         sender.recordSentMessage(message);
         for (String recipient : message.getRecipients()) {
             User receiver = users.get(recipient);
             // A message addressed to its sender already appears in their history.
-            if (receiver != sender) {
+            if (receiver != sender && !blockedSenders.getOrDefault(recipient, Collections.emptySet())
+                    .contains(sender.getName())) {
                 receiver.receiveMessage(message);
             }
         }

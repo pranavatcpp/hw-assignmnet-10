@@ -10,6 +10,10 @@ public final class ChatServerTest {
         avoidsDuplicateHistoryEntries();
         validatesDeliveryBeforeUpdatingHistory();
         enforcesRegistration();
+        blocksOnlyTheSelectedSender();
+        deliversGroupsToUnblockedRecipients();
+        validatesBlockingRequests();
+        preservesBlocksWhenUsersRejoin();
         System.out.println("All mediator checks passed.");
     }
 
@@ -95,6 +99,73 @@ public final class ChatServerTest {
         bob.sendMessage("Alice", "Back again");
         check(size(alice) == 2 && size(bob) == 2,
                 "Re-registering should restore delivery without losing history.");
+    }
+
+    private static void blocksOnlyTheSelectedSender() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User charlie = register(server, "Charlie");
+        alice.sendMessage("Bob", "Before blocking");
+        bob.blockUser("Alice");
+        bob.blockUser("Alice");
+        alice.sendMessage("Bob", "After blocking");
+        check(size(alice) == 2 && size(bob) == 1,
+                "Blocking should stop future receipt, preserve earlier history, and record outgoing messages.");
+        check(bob.getChatHistory().getMessages().get(0).getContent().equals("Before blocking"),
+                "Blocking must not change previously received messages.");
+
+        bob.sendMessage("Alice", "The reverse direction still works");
+        charlie.sendMessage("Bob", "Another sender");
+        check(size(alice) == 3 && size(bob) == 3 && size(charlie) == 1,
+                "Blocking must affect only the selected sender-to-recipient direction.");
+    }
+
+    private static void deliversGroupsToUnblockedRecipients() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User charlie = register(server, "Charlie");
+        bob.blockUser("Alice");
+        alice.sendMessage(Arrays.asList("Bob", "Charlie", "Bob"), "Group message");
+        check(size(alice) == 1 && size(bob) == 0 && size(charlie) == 1,
+                "A blocked group recipient must not stop delivery to other recipients.");
+        check(charlie.getChatHistory().getMessages().get(0) == alice.getChatHistory().getLastSentMessage(),
+                "Unblocked recipients should receive the original message.");
+
+        charlie.blockUser("Alice");
+        alice.sendMessage(Arrays.asList("Bob", "Charlie"), "Both recipients blocked me");
+        check(size(alice) == 2 && size(bob) == 0 && size(charlie) == 1,
+                "When every recipient blocks the sender, only the sender history should change.");
+    }
+
+    private static void validatesBlockingRequests() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User impostor = new User("Bob", server);
+        expect(IllegalStateException.class, () -> impostor.blockUser("Alice"));
+        expect(IllegalArgumentException.class, () -> bob.blockUser("Missing"));
+        expect(IllegalArgumentException.class, () -> bob.blockUser("Bob"));
+        expect(NullPointerException.class, () -> bob.blockUser(null));
+        alice.sendMessage("Bob", "Invalid requests did not block me");
+        check(size(bob) == 1, "Rejected blocking requests must not affect delivery.");
+        server.unregisterUser(bob);
+        expect(IllegalStateException.class, () -> bob.blockUser("Alice"));
+    }
+
+    private static void preservesBlocksWhenUsersRejoin() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        bob.blockUser("Alice");
+        server.unregisterUser(alice);
+        server.unregisterUser(bob);
+        server.registerUser(alice);
+        server.registerUser(bob);
+        alice.sendMessage("Bob", "After rejoining");
+        check(size(alice) == 1 && size(bob) == 0,
+                "Leaving and rejoining must not reset blocking preferences.");
     }
 
     private static User register(ChatServer server, String name) {

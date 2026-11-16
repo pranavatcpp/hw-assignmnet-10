@@ -32,6 +32,10 @@ public final class User {
         server.sendMessage(this, recipients, content);
     }
 
+    public void blockUser(String senderName) {
+        server.blockUser(this, senderName);
+    }
+
     ChatServer getServer() {
         return server;
     }
