@@ -1,24 +1,38 @@
 package chat;
 
-import java.time.Instant;
 import java.util.Arrays;
 
-/** Initial model demonstration; server-mediated communication will be added next. */
+/** Demonstrates single-recipient and group messages through the mediator. */
 public final class ChatDriver {
     private ChatDriver() {
     }
 
     public static void main(String[] args) {
-        ChatHistory history = new ChatHistory("Alice");
-        Message message = new Message(
-                "Alice", Arrays.asList("Bob", "Charlie"), Instant.now(), "Hello, everyone!");
-        history.addMessage(message);
+        ChatServer server = new ChatServer();
+        User alice = new User("Alice", server);
+        User bob = new User("Bob", server);
+        User charlie = new User("Charlie", server);
+        server.registerUser(alice);
+        server.registerUser(bob);
+        server.registerUser(charlie);
 
-        System.out.println("Chat application: message and history models");
-        System.out.println("Alice's history:");
-        for (Message entry : history.getMessages()) {
+        alice.sendMessage("Bob", "Hi Bob!");
+        bob.sendMessage("Alice", "Hi Alice!");
+        alice.sendMessage(Arrays.asList("Bob", "Charlie"), "Hello, everyone!");
+
+        printHistory(alice);
+        printHistory(bob);
+        printHistory(charlie);
+
+        server.unregisterUser(charlie);
+        System.out.println("Charlie has left the chat.");
+    }
+
+    private static void printHistory(User user) {
+        System.out.println(user.getName() + "'s history:");
+        for (Message entry : user.getChatHistory().getMessages()) {
             System.out.println(entry);
         }
-        System.out.println("Last sent message: " + history.getLastSentMessage().getContent());
+        System.out.println();
     }
 }
