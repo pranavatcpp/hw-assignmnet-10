@@ -3,11 +3,12 @@ package chat;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
 /** A chat participant whose outgoing messages always go through the server. */
-public final class User {
+public final class User implements IterableByUser {
     private final String name;
     private final ChatServer server;
     private final ChatHistory chatHistory;
@@ -26,6 +27,11 @@ public final class User {
 
     public ChatHistory getChatHistory() {
         return chatHistory;
+    }
+
+    @Override
+    public Iterator<Message> iterator(User userToSearchWith) {
+        return chatHistory.iterator(userToSearchWith);
     }
 
     public void sendMessage(String recipient, String content) {

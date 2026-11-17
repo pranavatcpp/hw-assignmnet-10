@@ -2,11 +2,12 @@ package chat;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
 /** Stores one user's sent and received messages in insertion order. */
-public final class ChatHistory {
+public final class ChatHistory implements IterableByUser {
     private final String owner;
     private final List<Message> messages = new ArrayList<>();
 
@@ -35,6 +36,12 @@ public final class ChatHistory {
     /** Returns a read-only copy so callers cannot add or remove history entries. */
     public List<Message> getMessages() {
         return Collections.unmodifiableList(new ArrayList<>(messages));
+    }
+
+    /** Searches the current history snapshot by exact, case-sensitive user name. */
+    @Override
+    public Iterator<Message> iterator(User userToSearchWith) {
+        return new searchMessagesByUser(this, userToSearchWith);
     }
 
     /** Captures the history before a send; the caller keeps these mementos for undo. */
