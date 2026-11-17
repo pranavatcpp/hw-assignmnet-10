@@ -1,6 +1,8 @@
 package chat;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 
@@ -9,6 +11,8 @@ public final class User {
     private final String name;
     private final ChatServer server;
     private final ChatHistory chatHistory;
+    // Caretaker: retains checkpoints without interpreting their saved message state.
+    private final Deque<List<MessageMemento>> undoHistory = new ArrayDeque<>();
 
     public User(String name, ChatServer server) {
         this.chatHistory = new ChatHistory(name);
@@ -36,12 +40,25 @@ public final class User {
         server.blockUser(this, senderName);
     }
 
+    /**
+     * Undoes the latest successful send in this user's local history. Received
+     * messages and recipients' histories are preserved. Returns false if no send remains.
+     */
+    public boolean undoLastMessage() {
+        if (undoHistory.isEmpty()) {
+            return false;
+        }
+        chatHistory.restoreSnapshot(undoHistory.pop());
+        return true;
+    }
+
     ChatServer getServer() {
         return server;
     }
 
     // Called by ChatServer after it has validated the complete delivery.
     void recordSentMessage(Message message) {
+        undoHistory.push(chatHistory.createSnapshot());
         chatHistory.addMessage(message);
     }
 

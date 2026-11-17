@@ -52,6 +52,17 @@ public final class Message {
         return content;
     }
 
+    public MessageMemento createMemento() {
+        return new MessageMemento(this);
+    }
+
+    /** Restores a new message so copies already delivered to other users stay unchanged. */
+    public static Message fromMemento(MessageMemento memento) {
+        Objects.requireNonNull(memento, "Memento must not be null.");
+        return new Message(memento.getSender(), memento.getRecipients(),
+                memento.getTimestamp(), memento.getContent());
+    }
+
     @Override
     public String toString() {
         return "[" + timestamp + "] " + sender + " -> " + recipients + ": " + content;

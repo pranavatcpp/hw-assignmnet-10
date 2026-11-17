@@ -36,4 +36,31 @@ public final class ChatHistory {
     public List<Message> getMessages() {
         return Collections.unmodifiableList(new ArrayList<>(messages));
     }
+
+    /** Captures the history before a send; the caller keeps these mementos for undo. */
+    List<MessageMemento> createSnapshot() {
+        List<MessageMemento> snapshot = new ArrayList<>();
+        for (Message message : messages) {
+            snapshot.add(message.createMemento());
+        }
+        return Collections.unmodifiableList(snapshot);
+    }
+
+    /** Restores the checkpoint without discarding messages received after it was saved. */
+    void restoreSnapshot(List<MessageMemento> snapshot) {
+        List<Message> restored = new ArrayList<>();
+        for (MessageMemento memento : snapshot) {
+            restored.add(Message.fromMemento(memento));
+        }
+        // The saved history is the prefix before the send being undone. Subsequent
+        // incoming messages are independent of that send and must remain visible.
+        for (int i = snapshot.size(); i < messages.size(); i++) {
+            Message message = messages.get(i);
+            if (!owner.equals(message.getSender())) {
+                restored.add(message);
+            }
+        }
+        messages.clear();
+        messages.addAll(restored);
+    }
 }
