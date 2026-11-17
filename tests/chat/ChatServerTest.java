@@ -1,7 +1,9 @@
 package chat;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 /** Dependency-free checks; failures throw AssertionError without needing -ea. */
 public final class ChatServerTest {
@@ -14,6 +16,7 @@ public final class ChatServerTest {
         deliversGroupsToUnblockedRecipients();
         validatesBlockingRequests();
         preservesBlocksWhenUsersRejoin();
+        protectsDeliveredMessageAndHistoryLists();
         System.out.println("All mediator checks passed.");
     }
 
@@ -166,6 +169,31 @@ public final class ChatServerTest {
         alice.sendMessage("Bob", "After rejoining");
         check(size(alice) == 1 && size(bob) == 0,
                 "Leaving and rejoining must not reset blocking preferences.");
+    }
+
+    private static void protectsDeliveredMessageAndHistoryLists() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User charlie = register(server, "Charlie");
+        List<String> recipients = new ArrayList<>(Arrays.asList("Bob", "Charlie"));
+        alice.sendMessage(recipients, "Original group");
+        Message sent = alice.getChatHistory().getLastSentMessage();
+        List<Message> earlierHistory = alice.getChatHistory().getMessages();
+
+        recipients.clear();
+        recipients.add("Missing");
+        check(sent.getRecipients().equals(Arrays.asList("Bob", "Charlie")),
+                "Changing the caller's list after sending must not change delivered recipients.");
+        expect(UnsupportedOperationException.class, () -> sent.getRecipients().clear());
+        expect(UnsupportedOperationException.class, () -> earlierHistory.clear());
+        bob.sendMessage("Alice", "Reply");
+        check(earlierHistory.size() == 1 && size(alice) == 2 && size(bob) == 2 && size(charlie) == 1,
+                "A returned history copy must not change when later messages arrive.");
+        check(alice.undoLastMessage() && size(alice) == 1,
+                "Undo should preserve the reply even after callers inspect earlier history copies.");
+        check(earlierHistory.get(0) == sent && bob.getChatHistory().getMessages().get(0) == sent,
+                "Local undo must not modify previously returned or delivered message data.");
     }
 
     private static User register(ChatServer server, String name) {

@@ -13,6 +13,8 @@ public final class MessageUndoTest {
         preservesRecipientHistories();
         ignoresFailedSendsAndSupportsNewSendsAfterUndo();
         undoesBlockedAndSelfAddressedMessages();
+        handlesInterleavedUndosAndNewSends();
+        distinguishesSendsWithIdenticalContent();
         System.out.println("All memento and undo checks passed.");
     }
 
@@ -122,6 +124,56 @@ public final class MessageUndoTest {
                 "A self-addressed message should be removed once during undo.");
         alice.sendMessage("Bob", "Still blocked");
         check(contents(bob).isEmpty(), "Undo must not change server blocking rules.");
+    }
+
+    private static void handlesInterleavedUndosAndNewSends() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User charlie = register(server, "Charlie");
+        alice.sendMessage("Bob", "First send");
+        bob.sendMessage("Alice", "First reply");
+        alice.sendMessage("Bob", "Second send");
+        charlie.sendMessage("Alice", "Charlie's first reply");
+        check(alice.undoLastMessage() && bob.undoLastMessage(),
+                "Each user should be able to undo their own most recent send independently.");
+        check(contents(alice).equals(Arrays.asList("First send", "First reply", "Charlie's first reply")),
+                "Another user's undo must not retract a reply already received.");
+
+        bob.sendMessage("Alice", "New reply");
+        alice.sendMessage("Bob", "Replacement send");
+        charlie.sendMessage("Alice", "Charlie's second reply");
+        check(alice.undoLastMessage() && alice.undoLastMessage(),
+                "Undo should handle a new send after an earlier undo, then reach older checkpoints.");
+        check(contents(alice).equals(Arrays.asList(
+                "First reply", "Charlie's first reply", "New reply", "Charlie's second reply")),
+                "Interleaved undo must preserve all received messages once and in order.");
+        check(alice.getChatHistory().getLastSentMessage() == null && !alice.undoLastMessage(),
+                "Undo checkpoints should be exhausted after every remaining send is undone.");
+        check(contents(bob).equals(Arrays.asList("First send", "Second send", "New reply", "Replacement send")),
+                "The recipient must retain delivered sends even when the sender undoes them.");
+    }
+
+    private static void distinguishesSendsWithIdenticalContent() {
+        ChatServer server = new ChatServer();
+        User alice = register(server, "Alice");
+        User bob = register(server, "Bob");
+        User charlie = register(server, "Charlie");
+        alice.sendMessage("Bob", "Same text");
+        Message first = alice.getChatHistory().getLastSentMessage();
+        alice.sendMessage("Charlie", "Same text");
+
+        check(alice.undoLastMessage(), "Identical text must not merge separate undo steps.");
+        Message restored = alice.getChatHistory().getLastSentMessage();
+        check(restored.getRecipients().equals(Arrays.asList("Bob"))
+                && restored.getTimestamp().equals(first.getTimestamp())
+                && contents(alice).equals(Arrays.asList("Same text")),
+                "Undo must restore the correct earlier send, including its recipients and timestamp.");
+        check(alice.undoLastMessage() && contents(alice).isEmpty() && !alice.undoLastMessage(),
+                "Both identical-content sends should be undoable exactly once.");
+        check(contents(bob).equals(Arrays.asList("Same text"))
+                && contents(charlie).equals(Arrays.asList("Same text")),
+                "Undo must preserve both independently delivered copies.");
     }
 
     private static User register(ChatServer server, String name) {

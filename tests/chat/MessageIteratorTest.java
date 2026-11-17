@@ -14,6 +14,7 @@ public final class MessageIteratorTest {
         handlesEmptyAndUnmatchedHistories();
         followsIteratorContract();
         delegatesFromUserAfterBlockingAndUndo();
+        preservesSeparateMessagesWithIdenticalFields();
         System.out.println("All iterator checks passed.");
     }
 
@@ -94,6 +95,17 @@ public final class MessageIteratorTest {
         check(delivered.size() == 2 && delivered.get(0).getContent().equals("Group")
                 && delivered.get(1).getContent().equals("Reply"),
                 "Recipient iteration must include retained delivery and messages sent back to the searched user.");
+    }
+
+    private static void preservesSeparateMessagesWithIdenticalFields() {
+        ChatHistory history = new ChatHistory("Alice");
+        User bob = new User("Bob", new ChatServer());
+        Message first = message("Alice", "Repeated text", "Bob");
+        Message second = message("Alice", "Repeated text", "Bob");
+        history.addMessage(first);
+        history.addMessage(second);
+        check(collect(history.iterator(bob)).equals(Arrays.asList(first, second)),
+                "Filtering must return both entries even when sender, recipients, timestamp, and text match.");
     }
 
     private static Message message(String sender, String content, String... recipients) {
